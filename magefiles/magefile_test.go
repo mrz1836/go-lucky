@@ -1,9 +1,11 @@
 //go:build mage
 
-package magefiles
+package main
 
 import (
 	"fmt"
+	"go/parser"
+	"go/token"
 	"os"
 	"path/filepath"
 	"strings"
@@ -65,8 +67,20 @@ func (s *MagefileTestSuite) createTestDir(path string) {
 func (s *MagefileTestSuite) TestConstants() {
 	s.Equal("go-lucky", binaryName)
 	s.Equal("./bin/go-lucky", binaryPath)
+	s.Equal("./cmd/go-lucky", mainPackage)
+	s.Equal("data/lucky-numbers-history.csv", dataFile)
 	s.Equal("coverage.out", coverageFile)
 	s.Equal("30s", testTimeout)
+}
+
+// TestAnalyzerArgs checks that every analyzer run reads the repository's data
+// file, since mage runs targets from the repository root.
+func (s *MagefileTestSuite) TestAnalyzerArgs() {
+	s.Equal([]string{"--data", dataFile}, analyzerArgs(nil))
+
+	args := []string{"--cosmic", "--export-json"}
+	s.Equal([]string{"--data", dataFile, "--cosmic", "--export-json"}, analyzerArgs(args))
+	s.Equal([]string{"--cosmic", "--export-json"}, args, "analyzerArgs must not modify its input")
 }
 
 // Test Namespace Types
@@ -416,7 +430,7 @@ func (s *MagefileTestSuite) TestDependencyStructure() {
 	analysis := Analysis{}
 	s.NotNil(analysis.Full)
 
-	// The Full() function should depend on Build{}.Dev according to the implementation
+	// The Full() function should depend on buildAnalyzer according to the implementation
 	// This creates a proper dependency chain for building before analysis
 }
 
@@ -428,6 +442,27 @@ func (s *MagefileTestSuite) TestBuildTags() {
 
 	// If this test runs, the build tag is working correctly
 	// Test is running with correct build tag - verified by this test running
+}
+
+// TestPackageClauseIsMain guards the package name: mage compiles this directory
+// together with its generated main file, so every non-test Go file here must
+// declare package main or no target can run.
+func (s *MagefileTestSuite) TestPackageClauseIsMain() {
+	files, err := filepath.Glob("*.go")
+	s.Require().NoError(err)
+
+	fset := token.NewFileSet()
+	checked := 0
+	for _, file := range files {
+		if strings.HasSuffix(file, "_test.go") {
+			continue
+		}
+		parsed, parseErr := parser.ParseFile(fset, file, nil, parser.PackageClauseOnly)
+		s.Require().NoError(parseErr)
+		s.Equal("main", parsed.Name.Name, "%s must declare package main for mage to compile it", file)
+		checked++
+	}
+	s.Positive(checked, "expected at least one magefile in this directory")
 }
 
 // Run the test suite
@@ -493,6 +528,11 @@ func TestFunctionSignatures(t *testing.T) {
 	_, ok = interface{}(Clean).(func() error)
 	if !ok {
 		t.Error("Clean is not a function returning error")
+	}
+
+	_, ok = interface{}(buildAnalyzer).(func() error)
+	if !ok {
+		t.Error("buildAnalyzer is not a function returning error")
 	}
 
 	// Legacy aliases - check that they are functions returning error

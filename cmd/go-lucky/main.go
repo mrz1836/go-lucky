@@ -21,8 +21,13 @@ import (
 	"time"
 )
 
+// defaultDataPath is the lottery history file read when --data is not given.
+// It is relative to cmd/go-lucky, the directory `go run .` runs from.
+const defaultDataPath = "../../data/lucky-numbers-history.csv"
+
 func main() {
 	ctx := context.Background()
+	dataPath := defaultDataPath
 
 	// Default configuration
 	config := &AnalysisConfig{
@@ -34,35 +39,38 @@ func main() {
 	}
 
 	// Parse command line arguments
-	if len(os.Args) > 1 {
-		for i := 1; i < len(os.Args); i++ {
-			switch os.Args[i] {
-			case "--simple":
-				config.OutputMode = "simple"
-			case "--statistical":
-				config.OutputMode = "statistical"
-			case "--cosmic":
-				config.OutputMode = "cosmic"
-			case "--export-json":
-				config.ExportFormat = "json"
-			case "--export-csv":
-				config.ExportFormat = "csv"
-			case "--recent":
-				if i+1 < len(os.Args) {
-					if val, err := strconv.Atoi(os.Args[i+1]); err == nil {
-						config.RecentWindow = val
-						i++
-					}
+	for i := 1; i < len(os.Args); i++ {
+		switch os.Args[i] {
+		case "--simple":
+			config.OutputMode = "simple"
+		case "--statistical":
+			config.OutputMode = "statistical"
+		case "--cosmic":
+			config.OutputMode = "cosmic"
+		case "--export-json":
+			config.ExportFormat = "json"
+		case "--export-csv":
+			config.ExportFormat = "csv"
+		case "--recent":
+			if i+1 < len(os.Args) {
+				if val, err := strconv.Atoi(os.Args[i+1]); err == nil {
+					config.RecentWindow = val
+					i++
 				}
-			case "--help":
-				printHelp()
-				return
 			}
+		case "--data":
+			if i+1 < len(os.Args) {
+				dataPath = os.Args[i+1]
+				i++
+			}
+		case "--help":
+			printHelp()
+			return
 		}
 	}
 
 	// Create analyzer
-	analyzer, err := NewAnalyzer(ctx, "../../data/lucky-numbers-history.csv", config)
+	analyzer, err := NewAnalyzer(ctx, dataPath, config)
 	if err != nil {
 		_, _ = fmt.Fprintf(os.Stderr, "Error: %v\n", err)
 		os.Exit(1)
@@ -101,6 +109,7 @@ func printHelp() {
 	_, _ = fmt.Fprintln(os.Stdout, "  --export-json      Export results to JSON file")
 	_, _ = fmt.Fprintln(os.Stdout, "  --export-csv       Export results to CSV file")
 	_, _ = fmt.Fprintln(os.Stdout, "  --recent <n>       Set recent window size (default: 50)")
+	_, _ = fmt.Fprintln(os.Stdout, "  --data <path>      Read drawings from this CSV file (default: "+defaultDataPath+")")
 	_, _ = fmt.Fprintln(os.Stdout, "  --help             Show this help message")
 	_, _ = fmt.Fprintln(os.Stdout)
 	_, _ = fmt.Fprintln(os.Stdout, "Examples:")

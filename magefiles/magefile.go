@@ -1,7 +1,7 @@
 //go:build mage
 
-// Package magefiles provides build automation tasks for the Go-Lucky Lottery Analyzer.
-package magefiles
+// Package main provides build automation tasks for the Go-Lucky Lottery Analyzer.
+package main
 
 import (
 	"fmt"
@@ -17,6 +17,8 @@ import (
 const (
 	binaryName   = "go-lucky"
 	binaryPath   = "./bin/go-lucky"
+	mainPackage  = "./cmd/go-lucky"
+	dataFile     = "data/lucky-numbers-history.csv"
 	coverageFile = "coverage.out"
 	testTimeout  = "30s"
 )
@@ -41,12 +43,29 @@ type Quick mg.Namespace
 // Fun namespace for entertainment commands
 type Fun mg.Namespace
 
+// buildAnalyzer compiles the analyzer to binaryPath, where the analysis, export
+// and quick targets run it. It calls go build directly because the MAGE-X
+// build:dev built-in behind Build.Dev installs to GOBIN, not to binaryPath.
+func buildAnalyzer() error {
+	logInfo("🔧 Building " + binaryPath + "...")
+	if err := os.MkdirAll(filepath.Dir(binaryPath), 0o750); err != nil {
+		return fmt.Errorf("failed to create %s: %w", filepath.Dir(binaryPath), err)
+	}
+	return sh.RunV("go", "build", "-o", binaryPath, mainPackage)
+}
+
 // Helper function to ensure binary exists and is built
 func ensureBinary() error {
 	if _, err := os.Stat(binaryPath); os.IsNotExist(err) {
-		return Build{}.Dev()
+		return buildAnalyzer()
 	}
 	return nil
+}
+
+// analyzerArgs prepends the data file to args. The analyzer's default data path
+// is relative to cmd/go-lucky, but mage runs targets from the repository root.
+func analyzerArgs(args []string) []string {
+	return append([]string{"--data", dataFile}, args...)
 }
 
 // Helper function to run the analyzer with given arguments
@@ -54,7 +73,7 @@ func runAnalyzer(args ...string) error {
 	if err := ensureBinary(); err != nil {
 		return err
 	}
-	return sh.RunV(binaryPath, args...)
+	return sh.RunV(binaryPath, analyzerArgs(args)...)
 }
 
 // Helper function to run analyzer and capture output
@@ -62,7 +81,7 @@ func runAnalyzerWithOutput(args ...string) (string, error) {
 	if err := ensureBinary(); err != nil {
 		return "", err
 	}
-	return sh.Output(binaryPath, args...)
+	return sh.Output(binaryPath, analyzerArgs(args)...)
 }
 
 // TestQuick runs fast unit tests excluding performance tests
@@ -161,7 +180,7 @@ func (Build) All() error {
 
 // Full runs complete analysis with cosmic correlations (RECOMMENDED)
 func (Analysis) Full() error {
-	mg.Deps(Build{}.Dev)
+	mg.Deps(buildAnalyzer)
 
 	logInfo("╔══════════════════════════════════════════════════════════════╗")
 	logInfo("║        🌌 RUNNING FULL COSMIC LOTTERY ANALYSIS 🌌            ║")
@@ -173,19 +192,19 @@ func (Analysis) Full() error {
 
 // Simple runs simple analysis summary
 func (Analysis) Simple() error {
-	mg.Deps(Build{}.Dev)
+	mg.Deps(buildAnalyzer)
 	return runAnalyzer("--simple")
 }
 
 // Statistical runs detailed statistical analysis
 func (Analysis) Statistical() error {
-	mg.Deps(Build{}.Dev)
+	mg.Deps(buildAnalyzer)
 	return runAnalyzer("--statistical")
 }
 
 // Cosmic runs cosmic correlation analysis only
 func (Analysis) Cosmic() error {
-	mg.Deps(Build{}.Dev)
+	mg.Deps(buildAnalyzer)
 	return runAnalyzer("--cosmic")
 }
 
@@ -193,7 +212,7 @@ func (Analysis) Cosmic() error {
 
 // JSON exports full analysis to JSON file
 func (Export) JSON() error {
-	mg.Deps(Build{}.Dev)
+	mg.Deps(buildAnalyzer)
 
 	logInfo("📊 Exporting analysis to JSON...")
 	if err := runAnalyzer("--cosmic", "--export-json"); err != nil {
@@ -205,7 +224,7 @@ func (Export) JSON() error {
 
 // CSV exports analysis data to CSV file
 func (Export) CSV() error {
-	mg.Deps(Build{}.Dev)
+	mg.Deps(buildAnalyzer)
 
 	logInfo("📊 Exporting analysis to CSV...")
 	if err := runAnalyzer("--cosmic", "--export-csv"); err != nil {
@@ -219,7 +238,7 @@ func (Export) CSV() error {
 
 // LuckyPicks generates 5 different analysis-based number sets
 func (Quick) LuckyPicks() error {
-	mg.Deps(Build{}.Dev)
+	mg.Deps(buildAnalyzer)
 
 	logInfo("🎰 Generating Lucky Picks...")
 	logInfo("━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━")
@@ -262,7 +281,7 @@ func (Quick) LuckyPicks() error {
 
 // HotNumbers shows current hot numbers
 func (Quick) HotNumbers() error {
-	mg.Deps(Build{}.Dev)
+	mg.Deps(buildAnalyzer)
 
 	logInfo("🔥 Current Hot Numbers:")
 	output, err := runAnalyzerWithOutput("--simple")
@@ -293,7 +312,7 @@ func (Quick) HotNumbers() error {
 
 // Overdue shows most overdue numbers
 func (Quick) Overdue() error {
-	mg.Deps(Build{}.Dev)
+	mg.Deps(buildAnalyzer)
 
 	logInfo("⏰ Most Overdue Numbers:")
 	output, err := runAnalyzerWithOutput("--simple")
@@ -339,7 +358,7 @@ func (Fun) CosmicWisdom() error {
 
 // Fortune gets your lottery fortune
 func (Fun) Fortune() error {
-	mg.Deps(Build{}.Dev)
+	mg.Deps(buildAnalyzer)
 
 	logInfo("🔮 Your Lottery Fortune:")
 	logInfo("━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━")
