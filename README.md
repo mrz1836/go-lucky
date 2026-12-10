@@ -491,11 +491,11 @@ magex deps:tidy
 magex lint
 magex test
 
-# Build the binary
-magex build:dev
+# Build ./bin/go-lucky and run a simple analysis
+magex analysis:simple
 
-# Run local analysis
-./bin/go-lucky --simple
+# Run the built binary directly from the repository root
+./bin/go-lucky --simple --data data/lucky-numbers-history.csv
 ```
 
 **Development Guidelines:**
